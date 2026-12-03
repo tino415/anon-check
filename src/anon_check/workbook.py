@@ -21,7 +21,6 @@ CONTENT_TYPES = "[Content_Types].xml"
 ROOT_RELATIONSHIPS = "_rels/.rels"
 WORKBOOK = "xl/workbook.xml"
 WORKBOOK_RELATIONSHIPS = "xl/_rels/workbook.xml.rels"
-SHARED_STRINGS = "xl/sharedStrings.xml"
 STYLES = "xl/styles.xml"
 
 COPIED_PARTS = re.compile(r"xl/styles\.xml|xl/theme/[^/]+\.xml|xl/calcChain\.xml")
@@ -47,6 +46,7 @@ KEPT_SHEET_ELEMENTS = {
 REMOVED_SHEET_ELEMENTS = {"hyperlinks", "sortState"}
 REMOVED_SHEET_RELATIONSHIPS = {"printerSettings", "hyperlink"}
 DATA_VALIDATION_TEXTS = ("promptTitle", "prompt", "errorTitle", "error")
+DEFINED_NAME_TEXTS = ("comment", "description", "help", "statusBar")
 CALC_PR_FOLLOWS = ("sheets", "functionGroups", "externalReferences", "definedNames")
 
 DATE_FORMATS = {14, 15, 16, 17, 22}
@@ -121,7 +121,7 @@ class Workbook:
         try:
             workbook = cls(zipfile.ZipFile(io.BytesIO(data)))
             workbook.load()
-        except (zipfile.BadZipFile, KeyError, etree.XMLSyntaxError) as error:
+        except (zipfile.BadZipFile, KeyError, IndexError, ValueError, AttributeError, etree.XMLSyntaxError) as error:
             raise NotAWorkbook from error
         if workbook.refusals:
             raise Refused(workbook.refusals)
@@ -148,6 +148,7 @@ class Workbook:
         self.sheets = self.read_sheets(workbook)
         self.names += self.defined_names(workbook)
         self.numbers = NumberStyles.read(self.archive, self.part_names, date_1904(workbook))
+        self.shared_strings_part = shared_strings_part(self.trees[WORKBOOK_RELATIONSHIPS].getroot())
         self.load_shared_strings()
         self.clean_workbook(workbook)
         for sheet in self.sheets:
@@ -176,15 +177,18 @@ class Workbook:
         return sheets
 
     def defined_names(self, workbook: etree._Element) -> list[Name]:
-        return [
-            Name(f"defined name {position}", defined.get("name", ""))
-            for position, defined in enumerate(workbook.iterfind(f"{main('definedNames')}/{main('definedName')}"), 1)
-        ]
+        names = []
+        for position, defined in enumerate(workbook.iterfind(f"{main('definedNames')}/{main('definedName')}"), 1):
+            label = f"defined name {position}"
+            names.append(Name(label, defined.get("name", "")))
+            names += [Name(f"{label} {attribute}", defined.get(attribute, "")) for attribute in DEFINED_NAME_TEXTS]
+            names += [Name(f"{label} formula", literal) for literal in literals_of(defined.text or "")]
+        return [name for name in names if name.text.strip()]
 
     def load_shared_strings(self) -> None:
-        self.has_shared_strings = SHARED_STRINGS in self.part_names
+        self.has_shared_strings = self.shared_strings_part is not None
         if self.has_shared_strings:
-            strings = self.parse(SHARED_STRINGS)
+            strings = self.parse(self.shared_strings_part)
             drop_phonetic_runs(strings)
             self.shared = strings.findall(main("si"))
 
@@ -288,7 +292,7 @@ class Workbook:
         if not self.has_shared_strings:
             set_inline_string(cell, text)
             return
-        strings = self.trees[SHARED_STRINGS].getroot()
+        strings = self.trees[self.shared_strings_part].getroot()
         shared = etree.SubElement(strings, main("si"))
         set_text(etree.SubElement(shared, main("t")), text)
         self.shared.append(shared)
@@ -348,7 +352,7 @@ class Workbook:
         for cell in string_cells:
             value = cell.find(main("v"))
             value.text = str(used.setdefault(int(value.text), len(used)))
-        strings = self.trees[SHARED_STRINGS].getroot()
+        strings = self.trees[self.shared_strings_part].getroot()
         for shared in strings.findall(main("si")):
             strings.remove(shared)
         for position, index in enumerate(used):
@@ -447,16 +451,32 @@ def first_cell(ranges: str) -> tuple[int, int]:
 def formula_texts(
     formula: etree._Element, key: tuple, location: Location, kind: Kind, header: str | None
 ) -> list[Text]:
+    literals = FormulaLiterals(formula)
     return [
-        Text((*key, index), location, kind, literal, header, partial(replace_literal, formula, index))
-        for index, match in enumerate(STRING_LITERAL.finditer(formula.text or ""))
-        if (literal := match.group(1)).strip()
+        Text((*key, index), location, kind, literal, header, partial(literals.replace, index))
+        for index, literal in enumerate(literals.values)
+        if literal.strip()
     ]
 
 
-def replace_literal(formula: etree._Element, index: int, text: str) -> None:
-    match = list(STRING_LITERAL.finditer(formula.text))[index]
-    formula.text = formula.text[: match.start(1)] + text + formula.text[match.end(1) :]
+class FormulaLiterals:
+    def __init__(self, formula: etree._Element):
+        text = formula.text or ""
+        matches = list(STRING_LITERAL.finditer(text))
+        starts = [0] + [match.end() for match in matches]
+        ends = [match.start() for match in matches] + [len(text)]
+        self.formula = formula
+        self.between = [text[start:end] for start, end in zip(starts, ends)]
+        self.values = literals_of(text)
+
+    def replace(self, index: int, text: str) -> None:
+        self.values[index] = text
+        quoted = ['"' + value.replace('"', '""') + '"' for value in self.values]
+        self.formula.text = self.between[0] + "".join(value + after for value, after in zip(quoted, self.between[1:]))
+
+
+def literals_of(formula: str) -> list[str]:
+    return [match.group(1).replace('""', '"') for match in STRING_LITERAL.finditer(formula)]
 
 
 def conditional_formatting_texts(formatting: etree._Element, settings: SettingCounter) -> list[Text]:
@@ -555,6 +575,15 @@ def element_name(element: etree._Element) -> str:
 
 def relationship_targets(relationships: etree._Element, source: str) -> dict[str, str]:
     return {relationship.get("Id"): resolve(source, relationship.get("Target", "")) for relationship in relationships}
+
+
+def shared_strings_part(relationships: etree._Element) -> str | None:
+    targets = [
+        resolve(WORKBOOK, relationship.get("Target", ""))
+        for relationship in relationships
+        if relationship.get("Type", "").endswith("/sharedStrings")
+    ]
+    return targets[0] if targets else None
 
 
 def relationships_part_of(part: str) -> str:

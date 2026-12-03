@@ -7,14 +7,14 @@ from typing import BinaryIO, TextIO
 from anon_check.columns import ColumnCell, apply_majority_rule
 from anon_check.detect import Cell, find_in_cells, find_in_text
 from anon_check.mask import Masker, outside_tokens
-from anon_check.models import GLINER_LABELS, Model, load_model_from_env
+from anon_check.models import GLINER_LABELS, TOKEN_CLASSIFIER_TYPES, Model, load_model_from_env
 from anon_check.rules import RULES
 from anon_check.spans import Span
 from anon_check.table import Position, Table, parse_table
 from anon_check.workbook import Name, NotAWorkbook, Refused, Text, Workbook
 
 CLEAN, FOUND, ERROR = 0, 1, 2
-KNOWN_TYPES = frozenset(GLINER_LABELS.values()) | {rule.type for rule in RULES}
+KNOWN_TYPES = frozenset(GLINER_LABELS.values()) | TOKEN_CLASSIFIER_TYPES | {rule.type for rule in RULES}
 
 
 def main(argv: list[str] | None = None) -> int:

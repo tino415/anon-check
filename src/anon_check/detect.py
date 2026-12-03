@@ -37,8 +37,14 @@ def find_in_cells(cells: Sequence[Cell], model: Model, types: frozenset[str] | N
     for chunk, text in zip(chunks, inputs):
         context = len(text) - len(chunk.text)
         model_spans[chunk.cell] += [span.shifted(chunk.start) for span in inside_cell(found[text], context)]
-    merged = [merge(cell.text, find_rule_spans(cell.text), spans) for cell, spans in zip(cells, model_spans)]
-    return merged if types is None else [[span for span in spans if span.type in types] for spans in merged]
+    return [
+        merge(cell.text, of_types(find_rule_spans(cell.text), types), of_types(spans, types))
+        for cell, spans in zip(cells, model_spans)
+    ]
+
+
+def of_types(spans: list[Span], types: frozenset[str] | None) -> list[Span]:
+    return spans if types is None else [span for span in spans if span.type in types]
 
 
 def find_once_each(model: Model, texts: Sequence[str]) -> dict[str, list[Span]]:

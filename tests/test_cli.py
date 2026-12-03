@@ -130,3 +130,12 @@ def test_xlsx_on_stdin_that_is_not_a_workbook_exits_2(monkeypatch, capsys):
     monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"Meno;IBAN\n")))
     assert main(["--xlsx"]) == 2
     assert capsys.readouterr() == ("", "anon-check: stdin is not an xlsx workbook\n")
+
+
+class OverlappingTypesModel:
+    def find(self, texts: Sequence[str]) -> list[list[Span]]:
+        return [[Span(0, 9, "PERSON", 0.8), Span(0, 14, "ADDRESS", 0.9)] for _ in texts]
+
+
+def test_only_keeps_a_finding_that_overlaps_a_stronger_one_of_another_type():
+    assert anon_check("Ján Novák 12 b", "--only", "PERSON", model=OverlappingTypesModel()) == (1, "1:1 9 PERSON 0.80\n")

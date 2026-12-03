@@ -160,3 +160,17 @@ class LateFindingModel:
 
 def test_mask_writes_nothing_and_exits_1_when_its_output_still_has_findings():
     assert anon_check_xlsx(workbook_of(["Meno"], ["Ján Novák"], ["obed"], ["večera"]), "--mask", model=LateFindingModel()) == (1, b"")
+
+
+def test_a_name_in_a_defined_name_formula_exits_1_with_nothing_written(capsys):
+    defined = '</sheets><definedNames><definedName name="Owner">"Ján Novák"</definedName></definedNames>'.encode()
+    data = with_parts(synthetic_workbook(), {"xl/workbook.xml": lambda xml: xml.replace(b"</sheets>", defined)})
+    assert anon_check_xlsx(data, "--mask") == (1, b"")
+    assert capsys.readouterr().err == "anon-check: defined name 1 formula has PERSON\n"
+
+
+def test_a_masked_formula_literal_keeps_its_doubled_quotes():
+    data = workbook_of(["Poznámka"], ['=CONCATENATE("said ""Ján Novák""", "x")'], ["obed"], ["večera"])
+    status, masked = anon_check_xlsx(data, "--mask")
+    assert status == 0
+    assert opened(masked).active["A2"].value == '=CONCATENATE("said ""PERSON_1""", "x")'

@@ -13,6 +13,7 @@ GLINER_LABELS = {
     "iban": "IBAN",
     "personal id number": "ID_NUMBER",
 }
+TOKEN_CLASSIFIER_TYPES = {"PERSON", "EMAIL", "PHONE", "ADDRESS", "URL", "DATE", "ACCOUNT_NUMBER", "SECRET"}
 
 
 class Model(Protocol):
