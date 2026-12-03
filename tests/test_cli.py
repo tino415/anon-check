@@ -103,3 +103,30 @@ def test_no_expected_value_appears_in_check_output(eval_outputs):
     for out, expected in eval_outputs:
         for _, value in expected:
             assert value not in out
+
+
+NAME_AND_EMAIL = "Ján Novák, jan.novak@example.com"
+
+
+def test_only_person_reports_the_name_alone():
+    assert anon_check(NAME_AND_EMAIL, "--only", "PERSON") == (1, "1:1 9 PERSON 0.90\n")
+
+
+def test_only_person_masks_the_name_and_leaves_the_email():
+    assert anon_check(NAME_AND_EMAIL, "--mask", "--only", "PERSON") == (0, "PERSON_1, jan.novak@example.com")
+
+
+def test_only_with_an_unknown_type_exits_2(capsys):
+    assert main(["--only", "PERSN"]) == 2
+    assert capsys.readouterr() == ("", "anon-check: unknown type PERSN\n")
+
+
+def test_xlsx_with_csv_exits_2(capsys):
+    assert main(["--xlsx", "--csv"]) == 2
+    assert capsys.readouterr() == ("", "anon-check: --xlsx cannot be used with --csv or --delimiter\n")
+
+
+def test_xlsx_on_stdin_that_is_not_a_workbook_exits_2(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"Meno;IBAN\n")))
+    assert main(["--xlsx"]) == 2
+    assert capsys.readouterr() == ("", "anon-check: stdin is not an xlsx workbook\n")

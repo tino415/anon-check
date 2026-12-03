@@ -6,7 +6,7 @@ from collections.abc import Sequence
 import pytest
 from recall import all_documents
 
-from anon_check.cli import parse_arguments, run
+from anon_check.cli import parse_arguments, run, run_on_workbook
 from anon_check.models import Model
 from anon_check.spans import Span
 
@@ -44,4 +44,11 @@ def anon_check(stdin: str, *argv: str, model: Model | None = None) -> tuple[int,
     out = io.StringIO()
     args: argparse.Namespace = parse_arguments(list(argv))
     status = run(args, stdin, model or NameListModel("Ján Novák"), out)
+    return status, out.getvalue()
+
+
+def anon_check_xlsx(data: bytes, *argv: str, model: Model | None = None) -> tuple[int, bytes]:
+    out = io.BytesIO()
+    args: argparse.Namespace = parse_arguments(["--xlsx", *argv])
+    status = run_on_workbook(args, data, model or NameListModel("Ján Novák"), out)
     return status, out.getvalue()

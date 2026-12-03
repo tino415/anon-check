@@ -3,13 +3,14 @@ ARG LIBRARY=gliner
 ENV PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN pip install --index-url https://download.pytorch.org/whl/cpu torch \
  && pip install "$LIBRARY" transformers huggingface_hub protobuf
+RUN pip install lxml
 RUN useradd --create-home --uid 1000 anon
 ENV HF_HOME=/opt/hf PYTHONPATH=/opt/anon-check/src
 WORKDIR /opt/anon-check
 COPY src src
 
 FROM base AS test
-RUN pip install pytest
+RUN pip install pytest openpyxl
 COPY pyproject.toml ./
 COPY tests tests
 COPY eval eval
