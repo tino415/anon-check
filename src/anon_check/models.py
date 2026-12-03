@@ -13,6 +13,7 @@ GLINER_LABELS = {
     "iban": "IBAN",
     "personal id number": "ID_NUMBER",
 }
+TOKEN_CLASSIFIER_TYPES = {"PERSON", "EMAIL", "PHONE", "ADDRESS", "URL", "DATE", "ACCOUNT_NUMBER", "SECRET"}
 
 
 class Model(Protocol):
@@ -32,14 +33,10 @@ class GlinerModel:
         self.threshold = threshold
 
     def find(self, texts: Sequence[str]) -> list[list[Span]]:
-        labels = list(GLINER_LABELS)
-        return [
-            [
-                Span(e["start"], e["end"], GLINER_LABELS[e["label"]], e["score"])
-                for e in self.model.predict_entities(text, labels, threshold=self.threshold)
-            ]
-            for text in texts
-        ]
+        if not texts:
+            return []
+        found = self.model.inference(list(texts), list(GLINER_LABELS), threshold=self.threshold, batch_size=len(texts))
+        return [[Span(e["start"], e["end"], GLINER_LABELS[e["label"]], e["score"]) for e in entities] for entities in found]
 
 
 class Gliner2Model:

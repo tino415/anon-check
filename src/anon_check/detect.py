@@ -25,18 +25,31 @@ class Chunk:
     text: str
 
 
-def find_in_text(text: str, model: Model) -> list[Span]:
-    return find_in_cells([Cell(text, None)], model)[0]
+def find_in_text(text: str, model: Model, types: frozenset[str] | None = None) -> list[Span]:
+    return find_in_cells([Cell(text, None)], model, types)[0]
 
 
-def find_in_cells(cells: Sequence[Cell], model: Model) -> list[list[Span]]:
+def find_in_cells(cells: Sequence[Cell], model: Model, types: frozenset[str] | None = None) -> list[list[Span]]:
     chunks = [Chunk(i, start, text) for i, cell in enumerate(cells) for start, text in split_into_chunks(cell.text)]
-    found = find_in_batches(model, [model_input(cells[c.cell].header, c.text) for c in chunks])
+    inputs = [model_input(cells[c.cell].header, c.text) for c in chunks]
+    found = find_once_each(model, inputs)
     model_spans: list[list[Span]] = [[] for _ in cells]
-    for chunk, spans in zip(chunks, found):
-        context = len(model_input(cells[chunk.cell].header, chunk.text)) - len(chunk.text)
-        model_spans[chunk.cell] += [span.shifted(chunk.start) for span in inside_cell(spans, context)]
-    return [merge(cell.text, find_rule_spans(cell.text), spans) for cell, spans in zip(cells, model_spans)]
+    for chunk, text in zip(chunks, inputs):
+        context = len(text) - len(chunk.text)
+        model_spans[chunk.cell] += [span.shifted(chunk.start) for span in inside_cell(found[text], context)]
+    return [
+        merge(cell.text, of_types(find_rule_spans(cell.text), types), of_types(spans, types))
+        for cell, spans in zip(cells, model_spans)
+    ]
+
+
+def of_types(spans: list[Span], types: frozenset[str] | None) -> list[Span]:
+    return spans if types is None else [span for span in spans if span.type in types]
+
+
+def find_once_each(model: Model, texts: Sequence[str]) -> dict[str, list[Span]]:
+    distinct = list(dict.fromkeys(texts))
+    return dict(zip(distinct, find_in_batches(model, distinct)))
 
 
 def model_input(header: str | None, text: str) -> str:
