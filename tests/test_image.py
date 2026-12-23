@@ -17,3 +17,7 @@ def test_a_socket_connect_to_1_1_1_1_port_53_fails():
 
 def test_the_deberta_model_code_imports():
     import_module("transformers.models.deberta_v2.modeling_deberta_v2")
+
+
+def test_the_model_library_imports():
+    import_module("gliner")

@@ -9,6 +9,7 @@
 - `bin/anon-check-build`: builds the image with the first model of `models.tsv`; the only step with network
 - `bin/eval`: builds an image per candidate in `models.tsv` and prints its recall per language
 - `nix/anon-check.nix`: the package that puts both commands on PATH
+- `constraints.txt`: the library versions every image installs; the `pip freeze` of the last working app image, replaced whole by a new freeze, never edited by hand
 
 ## Rules
 
