@@ -12,6 +12,7 @@ stdenvNoCC.mkDerivation {
       ../tests
       ../eval
       ../Containerfile
+      ../constraints.txt
       ../models.tsv
       ../pyproject.toml
       ../VERSION

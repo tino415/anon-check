@@ -1,9 +1,10 @@
 FROM docker.io/library/python:3.12-slim AS base
 ARG LIBRARY=gliner
 ENV PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
-RUN pip install --index-url https://download.pytorch.org/whl/cpu torch \
- && pip install "$LIBRARY" transformers huggingface_hub protobuf
-RUN pip install lxml
+COPY constraints.txt /opt/constraints.txt
+RUN pip install -c /opt/constraints.txt --index-url https://download.pytorch.org/whl/cpu torch \
+ && pip install -c /opt/constraints.txt "$LIBRARY" transformers huggingface_hub protobuf
+RUN pip install -c /opt/constraints.txt lxml
 RUN useradd --create-home --uid 1000 anon
 ENV HF_HOME=/opt/hf PYTHONPATH=/opt/anon-check/src
 WORKDIR /opt/anon-check
