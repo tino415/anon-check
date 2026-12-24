@@ -1,6 +1,9 @@
+from collections.abc import Sequence
+
 from conftest import NameListModel
 
 from anon_check.detect import CHUNK_CHARS, Cell, find_in_cells, find_in_text, split_into_chunks
+from anon_check.spans import Span
 
 
 def test_chunks_cover_the_whole_text_without_whitespace():
@@ -25,3 +28,18 @@ def test_a_long_cell_reaches_the_model_in_chunks_with_its_header():
     assert [(s.start, s.length) for s in spans] == [(2000, 9)]
     assert len(model.inputs) > 1
     assert all(text.startswith("Poznámka: ") for text in model.inputs)
+
+
+class BatchSizeModel:
+    def __init__(self):
+        self.batch_sizes: list[int] = []
+
+    def find(self, texts: Sequence[str]) -> list[list[Span]]:
+        self.batch_sizes.append(len(texts))
+        return [[] for _ in texts]
+
+
+def test_the_model_gets_at_most_8_chunks_at_a_time():
+    model = BatchSizeModel()
+    find_in_cells([Cell(f"cell {i}", None) for i in range(20)], model)
+    assert model.batch_sizes == [8, 8, 4]

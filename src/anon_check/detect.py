@@ -8,8 +8,10 @@ from anon_check.spans import Span, merge
 
 CHUNK_CHARS = 800
 OVERLAP_CHARS = 100
-BATCH_SIZE = 32
+BATCH_SIZE = 8
 WHITESPACE = re.compile(r"\s")
+TYPES_WRITTEN_WITH_DIGITS = frozenset({"IBAN", "PHONE", "ID_NUMBER"})
+FIELD_NAME = re.compile(r'"[\w.:-]+\\*"\s*:|</?[\w.:-]+(?=[\s/>])|\b(?i:iban)\b')
 
 
 @dataclass(frozen=True)
@@ -38,13 +40,34 @@ def find_in_cells(cells: Sequence[Cell], model: Model, types: frozenset[str] | N
         context = len(text) - len(chunk.text)
         model_spans[chunk.cell] += [span.shifted(chunk.start) for span in inside_cell(found[text], context)]
     return [
-        merge(cell.text, of_types(find_rule_spans(cell.text), types), of_types(spans, types))
+        merge(
+            cell.text,
+            of_types(find_rule_spans(cell.text), types),
+            of_types(without_field_names(cell.text, spans), types),
+        )
         for cell, spans in zip(cells, model_spans)
     ]
 
 
 def of_types(spans: list[Span], types: frozenset[str] | None) -> list[Span]:
     return spans if types is None else [span for span in spans if span.type in types]
+
+
+def without_field_names(text: str, spans: list[Span]) -> list[Span]:
+    names = [match.span() for match in FIELD_NAME.finditer(text)]
+    return [
+        span
+        for span in spans
+        if written_as_its_type(text, span) or not any(start <= span.start and span.end <= end for start, end in names)
+    ]
+
+
+def written_as_its_type(text: str, span: Span) -> bool:
+    return span.type not in TYPES_WRITTEN_WITH_DIGITS or has_a_digit(text[span.start : span.end])
+
+
+def has_a_digit(value: str) -> bool:
+    return any(character.isdigit() for character in value)
 
 
 def find_once_each(model: Model, texts: Sequence[str]) -> dict[str, list[Span]]:

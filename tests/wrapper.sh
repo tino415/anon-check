@@ -30,4 +30,13 @@ expect "the wrapper prints the rule findings" [ "$stdout" = $'1:18 11 RODNE_CISL
 ANON_CHECK_IMAGE=localhost/anon-check-rules "$wrapper" --no-such-flag </dev/null 2>/dev/null
 expect "an unknown flag exits 2" [ $? -eq 2 ]
 
+stub=$(mktemp -d)
+printf '#!/bin/sh\n[ "$1" = image ] && exit 0\nexit 137\n' >"$stub/podman"
+chmod +x "$stub/podman"
+stderr=$(PATH=$stub:$PATH "$wrapper" </dev/null 2>&1 >/dev/null)
+status=$?
+rm -r "$stub"
+expect "a killed container exits 2" [ "$status" -eq 2 ]
+expect "a killed container names the memory limit" [ "$stderr" = "anon-check: the container was killed, most likely at its 2g memory limit" ]
+
 ((failures == 0))

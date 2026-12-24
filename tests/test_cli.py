@@ -1,5 +1,6 @@
 import io
 import json
+import re
 import sys
 from collections.abc import Sequence
 
@@ -75,6 +76,46 @@ class CrossingTokenModel(LateFindingModel):
 
 def test_mask_exits_1_when_a_finding_reaches_past_a_token():
     assert anon_check("Ján Novák", "--mask", model=CrossingTokenModel()) == (1, "")
+
+
+class FieldNameModel:
+    def find(self, texts: Sequence[str]) -> list[list[Span]]:
+        return [[Span(m.start(), m.end(), "IBAN", 0.9) for m in re.finditer("iban", text)] for text in texts]
+
+
+def test_mask_keeps_a_field_name_the_model_takes_for_an_iban():
+    masked = anon_check('{"iban":"SK3112000000198742637541"}', "--mask", model=FieldNameModel())
+    assert masked == (0, '{"iban":"IBAN_1"}')
+
+
+def test_mask_keeps_an_escaped_field_name_and_a_tag_the_model_takes_for_an_iban():
+    model = PatternModel("IBAN", "iban|IBAN(?=>)")
+    text = r'{\"iban\":\"SK3112000000198742637541\"} <IBAN>SK3112000000198742637541</IBAN>'
+    assert anon_check(text, "--mask", model=model) == (0, r'{\"iban\":\"IBAN_1\"} <IBAN>IBAN_1</IBAN>')
+
+
+def test_mask_keeps_the_word_iban_in_a_sentence_the_model_takes_for_an_iban():
+    masked = anon_check("IBAN SK3112000000198742637541", "--mask", model=PatternModel("IBAN", r"\bIBAN\b"))
+    assert masked == (0, "IBAN IBAN_1")
+
+
+def test_mask_replaces_a_value_without_digits_that_the_model_takes_for_an_id_number():
+    masked = anon_check('{"personal_id_number":"novakova"}', "--mask", model=PatternModel("ID_NUMBER", "novakova"))
+    assert masked == (0, '{"personal_id_number":"ID_NUMBER_1"}')
+
+
+def test_mask_replaces_an_attribute_without_digits_that_the_model_takes_for_an_id_number():
+    masked = anon_check('<owner id="novakova"/>', "--mask", model=PatternModel("ID_NUMBER", "novakova"))
+    assert masked == (0, '<owner id="ID_NUMBER_1"/>')
+
+
+class PatternModel:
+    def __init__(self, type: str, pattern: str):
+        self.type = type
+        self.pattern = pattern
+
+    def find(self, texts: Sequence[str]) -> list[list[Span]]:
+        return [[Span(m.start(), m.end(), self.type, 0.9) for m in re.finditer(self.pattern, text)] for text in texts]
 
 
 class AddressModel:
